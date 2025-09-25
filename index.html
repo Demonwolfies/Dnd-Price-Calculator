@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D&D Price Calculator</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const tiers = [
+      { name: "Poor Quality", range: [0.01, 0.1], benchmark: "Loaf of stale bread: 3cp" },
+      { name: "Low Quality", range: [0.1, 1], benchmark: "Night stay at a modest inn: 3sp" },
+      { name: "Trade Price", range: [1, 10], benchmark: "A Goat: 5gp" },
+      { name: "Medium Quality", range: [10, 100], benchmark: "Fine quality greatsword: 50gp" },
+      { name: "Adventure Items", range: [100, 1000], benchmark: "Basic +1 weapon: 500gp" },
+      { name: "High Adventure Items", range: [1000, 10000], benchmark: "+1 weapon with added effects: 5000gp" },
+      { name: "Top of the Line", range: [10000, 50000], benchmark: "Grand manor estate: 50,000gp" }
+    ];
+
+    const rarityMapping = [0.1,0.2,0.4,0.6,0.8,1,1.1,1.2,1.4,1.6,1.8];
+
+    function formatCoins(value) {
+      let totalCopper = Math.ceil(value * 100);
+      if (totalCopper < 0) totalCopper = 0;
+      let gp = Math.floor(totalCopper / 100);
+      totalCopper %= 100;
+      let sp = Math.floor(totalCopper / 10);
+      totalCopper %= 10;
+      let cp = totalCopper;
+      let parts = [];
+      if (gp > 0) parts.push(`${gp} gp`);
+      if (sp > 0) parts.push(`${sp} sp`);
+      if (cp > 0) parts.push(`${cp} cp`);
+      return parts.length > 0 ? parts.join(", ") : "0 cp";
+    }
+
+    function DnDCalculator() {
+      const [tier, setTier] = useState(tiers[0]);
+      const [tierValue, setTierValue] = useState(tiers[0].range[0]);
+      const [gp, setGp] = useState(0);
+      const [sp, setSp] = useState(0);
+      const [cp, setCp] = useState(0);
+      const [rarityScale, setRarityScale] = useState(5);
+      const [customRarity, setCustomRarity] = useState(1);
+      const [markupPercent, setMarkupPercent] = useState(10);
+      const [steps, setSteps] = useState(2);
+
+      useEffect(() => {
+        setTierValue(Math.max(0, gp + sp/10 + cp/100));
+      }, [gp, sp, cp]);
+
+      useEffect(() => {
+        const newTier = tiers.find((t) => tierValue >= t.range[0] && tierValue <= t.range[1]);
+        if (newTier && newTier.name !== tier.name) setTier(newTier);
+      }, [tierValue]);
+
+      const safeRarity = Math.max(0.1, Math.round(customRarity*10)/10);
+
+      useEffect(() => {
+        const closestIndex = rarityMapping.reduce((prev,curr,idx) => (Math.abs(curr-safeRarity)<Math.abs(rarityMapping[prev]-safeRarity) ? idx : prev),0);
+        setRarityScale(closestIndex);
+      }, [safeRarity]);
+
+      const safeMarkupPercent = Math.max(0, markupPercent);
+      const safeSteps = Math.max(0, Math.floor(steps));
+      const finalMarkup = Math.pow(1 + safeMarkupPercent / 100, safeSteps);
+      const finalPrice = tierValue * safeRarity * finalMarkup;
+
+      return (
+        <div className="p-4 max-w-md mx-auto space-y-4">
+          <h1 className="text-2xl font-bold text-center">D&D Price Calculator</h1>
+
+          {/* Tier Selector */}
+          <div className="p-4 bg-white rounded-2xl shadow">
+            <label className="font-semibold">Base Tier:</label>
+            <select className="w-full p-3 border rounded text-lg" value={tier.name} onChange={e => {
+              const newTier = tiers.find(t => t.name === e.target.value);
+              setTier(newTier);
+              setTierValue(newTier.range[0]);
+              setGp(Math.floor(newTier.range[0])); setSp(0); setCp(0);
+            }}>
+              {tiers.map(t => <option key={t.name} value={t.name}>{t.name} ({formatCoins(t.range[0])} – {formatCoins(t.range[1])})</option>)}
+            </select>
+            <p className="text-sm text-gray-600 mt-1 italic">{tier.benchmark}</p>
+            <div className="grid grid-cols-3 gap-2 mt-4">
+              <div><label>gp</label><input type="number" min="0" value={gp} onChange={e => setGp(Math.max(0, Number(e.target.value)))} className="w-full p-2 border rounded text-center"/></div>
+              <div><label>sp</label><input type="number" min="0" value={sp} onChange={e => setSp(Math.max(0, Number(e.target.value)))} className="w-full p-2 border rounded text-center"/></div>
+              <div><label>cp</label><input type="number" min="0" value={cp} onChange={e => setCp(Math.max(0, Number(e.target.value)))} className="w-full p-2 border rounded text-center"/></div>
+            </div>
+            <p className="text-sm mt-2">Chosen Base Price: {formatCoins(tierValue)}</p>
+          </div>
+
+          {/* Rarity Selector */}
+          <div className="p-4 bg-white rounded-2xl shadow">
+            <label className="font-semibold">Rarity:</label>
+            <div className="flex justify-between text-xs mt-1"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10+</span></div>
+            <input type="range" min="0" max="10" step="1" value={rarityScale} onChange={e => setCustomRarity(rarityMapping[Number(e.target.value)])} className="w-full"/>
+            <div className="flex items-center space-x-2 mt-2">
+              <button onClick={() => setCustomRarity(prev => Math.max(0.1, Math.round((prev-0.1)*10)/10))} className="px-3 py-1 bg-gray-200 rounded">-</button>
+              <input type="number" min="0.1" step="0.1" value={customRarity} onChange={e => setCustomRarity(Math.max(0.1, Number(e.target.value)))} className="w-full p-2 border rounded text-center"/>
+              <button onClick={() => setCustomRarity(prev => Math.round((prev+0.1)*10)/10)} className="px-3 py-1 bg-gray-200 rounded">+</button>
+            </div>
+            <p className="text-sm mt-2">Rarity Multiplier: ×{safeRarity.toFixed(1)}</p>
+          </div>
+
+          {/* Markup */}
+          <div className="p-4 bg-white rounded-2xl shadow space-y-2">
+            <label className="font-semibold">Markup (% per step):</label>
+            <input type="number" min="0" value={markupPercent} onChange={e => setMarkupPercent(Math.max(0, Number(e.target.value)))} className="w-full p-2 border rounded text-center"/>
+            <div className="flex items-center space-x-2 mt-2">
+              <label>Steps:</label>
+              <input type="number" min="0" step="1" value={steps} onChange={e => setSteps(Math.max(0, Math.floor(Number(e.target.value))))} className="w-full p-2 border rounded text-center"/>
+            </div>
+            <p className="text-sm mt-2">Formula: (1 + {safeMarkupPercent / 100})^{safeSteps} = ×{finalMarkup.toFixed(2)}</p>
+          </div>
+
+          {/* Result */}
+          <div className="p-6 bg-yellow-100 rounded-2xl shadow text-center">
+            <h2 className="text-xl font-bold">Final Price:</h2>
+            <p className="text-lg mt-2">{formatCoins(finalPrice)}</p>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<DnDCalculator />, document.getElementById('root'));
+  </script>
+</body>
+</html>
